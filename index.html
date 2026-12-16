@@ -58,6 +58,12 @@
   .pl .name { font-weight: 600; font-size: 14px; line-height: 1.25; overflow: hidden; display: -webkit-box;
     -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
   .pl .key { position: absolute; top: 4px; right: 7px; font-size: 11px; color: var(--muted); }
+  .pl .key.custom { color: #000; background: var(--green); border-radius: 5px; padding: 0 5px; font-weight: 800; }
+  body.assign .pl { border-style: dashed; border-color: #555; }
+  body.assign .pl.picking { border-style: solid; border-color: #ffd34d; background: #3a3214; }
+  .assignbar { background: #3a3214; border: 1px solid #ffd34d; color: #fff; border-radius: 10px; padding: 10px 12px;
+    margin-top: 10px; display: flex; gap: 10px; align-items: center; justify-content: space-between; font-size: 14px; }
+  .assignbar button { background: #ffd34d; color: #000; font-weight: 700; border-radius: 999px; padding: 6px 12px; }
   .pl.in { background: #12361f; border-color: var(--green); }
   .pl.in::after { content: "✓"; position: absolute; bottom: 5px; right: 8px; color: var(--green); font-weight: 900; }
   .pl.busy { opacity: .55; pointer-events: none; }
@@ -126,6 +132,10 @@
         <input type="search" id="filter" placeholder="Zoek playlist…  ( / )" autocomplete="off">
         <button class="iconbtn" id="searchToggle" title="Ander nummer zoeken">🔎</button>
       </div>
+      <div id="assignBar" class="assignbar hidden">
+        <span id="assignMsg">Klik een playlist en druk dan op een toets.</span>
+        <button id="assignDone">Klaar</button>
+      </div>
       <div id="searchBox" class="hidden">
         <div class="toolbar"><input type="search" id="songSearch" placeholder="Zoek een nummer…" autocomplete="off"></div>
         <div class="results" id="results"></div>
@@ -139,9 +149,10 @@
     <div class="section"><span id="allLabel">Je playlists</span><span id="loadState"></span></div>
     <div class="grid" id="all"></div>
 
-    <p class="help kbd-only">Sneltoetsen: <b>1–9</b> toevoegen aan de eerste 9 knoppen · <b>/</b> playlist zoeken · <b>R</b> vernieuwen · <b>Esc</b> filter wissen</p>
+    <p class="help kbd-only" id="kbdHelp"></p>
     <p class="help">Tik op een playlist om het nummer toe te voegen; groen = zit er al in (tik nogmaals om te verwijderen). Houd een playlist lang ingedrukt (of rechtsklik) om hem vast te zetten.</p>
     <div class="foot">
+      <button id="assignBtn" class="kbd-only">Sneltoetsen instellen</button>
       <button id="reloadAll">Playlists opnieuw laden</button>
       <button id="logout">Uitloggen</button>
     </div>
@@ -275,6 +286,20 @@
   let fromSearch = false;
   let pinned = new Set(LS.get("pinned", []));
   let usage = LS.get("usage", {});
+  let hotkeys = LS.get("hotkeys", {});   // key -> playlistId
+  let assignMode = false, picking = null;
+  const RESERVED = new Set(["/", "Escape", "Enter", "Tab", " ", "Backspace", "Delete"]);
+  // Normalise a keydown into a stable key name: letters lower-case, Shift+letter as "⇧A", F-keys, digits, symbols.
+  function keyName(e) {
+    const k = e.key;
+    if (!k || ["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(k)) return null;
+    if (/^[a-z]$/i.test(k)) return e.shiftKey ? "⇧" + k.toUpperCase() : k.toLowerCase();
+    if (/^F([1-9]|1[0-2])$/.test(k)) return k;
+    if (k.length === 1) return k;
+    return null;
+  }
+  const keyOf = (pid) => Object.keys(hotkeys).find(k => hotkeys[k] === pid) || null;
+  const hasCustom = () => Object.keys(hotkeys).length > 0;
   let loadingPlaylists = false;
 
   const itemOf = (x) => x && (x.item || x.track); // Feb 2026: track -> item
@@ -375,7 +400,10 @@
       (pinned.has(p.id) ? `<span class="pin">📌</span>` : "");
     if (img) b.querySelector("img").src = img;
     b.querySelector(".name").textContent = p.name;
-    b.addEventListener("click", () => { if (!b._long) toggle(p, b); b._long = false; });
+    b.addEventListener("click", () => {
+      if (assignMode) { startPick(p); return; }
+      if (!b._long) toggle(p, b); b._long = false;
+    });
     b.addEventListener("contextmenu", (e) => { e.preventDefault(); togglePin(p); });
     let timer;
     b.addEventListener("touchstart", () => { b._long = false; timer = setTimeout(() => { b._long = true; togglePin(p); navigator.vibrate?.(30); }, 550); }, { passive: true });
@@ -405,9 +433,14 @@
       const isIn = !!(current && set && set.has(current.uri));
       b.classList.toggle("in", isIn);
       b.classList.toggle("unknown", !!current && !set);
-      b.querySelector(".key").textContent = i < 9 ? String(i + 1) : "";
+      const kEl = b.querySelector(".key");
+      const ck = keyOf(b.dataset.id);
+      kEl.classList.toggle("custom", !!ck);
+      kEl.textContent = ck ? ck.toUpperCase() : (!hasCustom() && i < 9 ? String(i + 1) : "");
+      b.classList.toggle("picking", assignMode && picking === b.dataset.id);
     });
     if (current) for (const s of members.values()) if (s.has(current.uri)) inCount++;
+    renderHelp();
     $("count").textContent = current ? (inCount ? `Zit in ${inCount} playlist${inCount > 1 ? "s" : ""}` : "Zit nog in geen enkele playlist") : "";
   }
 
@@ -463,6 +496,51 @@
     render();
   }
 
+  // ---------- Custom hotkeys ----------
+  function renderHelp() {
+    const base = hasCustom()
+      ? "Sneltoetsen: je eigen toetsen (groen op de knoppen)"
+      : "Sneltoetsen: <b>1–9</b> = eerste 9 knoppen";
+    $("kbdHelp").innerHTML = base + " · <b>/</b> playlist zoeken · " + (hotkeys["r"] ? "" : "<b>R</b> vernieuwen · ") + "<b>Esc</b> filter wissen";
+  }
+  function setAssign(on) {
+    assignMode = on; picking = null;
+    document.body.classList.toggle("assign", on);
+    $("assignBar").classList.toggle("hidden", !on);
+    $("assignMsg").textContent = "Klik een playlist en druk dan op een toets.";
+    renderStates();
+  }
+  function startPick(p) {
+    picking = p.id;
+    const ck = keyOf(p.id);
+    $("assignMsg").innerHTML = "";
+    $("assignMsg").append("Druk een toets voor ", Object.assign(document.createElement("b"), { textContent: p.name }),
+      ck ? ` (nu: ${ck.toUpperCase()}; Backspace = wissen)` : " (Shift+letter mag ook)");
+    renderStates();
+  }
+  function assignKey(e) {
+    if (e.key === "Escape") { setAssign(false); return; }
+    if (!picking) return;
+    e.preventDefault();
+    const p = playlists.find(x => x.id === picking);
+    if (e.key === "Backspace" || e.key === "Delete") {
+      const old = keyOf(picking); if (old) delete hotkeys[old];
+      LS.set("hotkeys", hotkeys); toast(`Sneltoets gewist voor ${p.name}`, { ms: 1500 });
+      picking = null; $("assignMsg").textContent = "Klik een playlist en druk dan op een toets."; renderStates(); return;
+    }
+    const k = keyName(e);
+    if (!k || RESERVED.has(e.key)) { toast("Die toets kan niet, kies een andere.", { err: true, ms: 1500 }); return; }
+    const old = keyOf(picking); if (old) delete hotkeys[old];
+    const prev = hotkeys[k] && playlists.find(x => x.id === hotkeys[k]);
+    hotkeys[k] = picking;
+    LS.set("hotkeys", hotkeys);
+    toast(`${k.toUpperCase()} → ${p.name}` + (prev && prev.id !== p.id ? ` (was ${prev.name})` : ""), { ms: 2000 });
+    picking = null; $("assignMsg").textContent = "Klik nog een playlist, of druk op Klaar.";
+    renderStates();
+  }
+  $("assignBtn").onclick = () => setAssign(!assignMode);
+  $("assignDone").onclick = () => setAssign(false);
+
   // ---------- Search ----------
   let searchTimer;
   async function doSearch(q) {
@@ -513,12 +591,21 @@
 
   document.addEventListener("keydown", (e) => {
     if ($("main").classList.contains("hidden") || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (assignMode) { assignKey(e); return; }
     const typing = ["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName);
     if (e.key === "Escape") { $("filter").value = ""; document.activeElement.blur(); render(); return; }
     if (typing) { if (e.key === "Enter" && document.activeElement.id === "filter") { const b = document.querySelector(".pl"); b && b.click(); } return; }
     if (e.key === "/") { e.preventDefault(); $("filter").focus(); return; }
+    const k = keyName(e);
+    if (k && hotkeys[k]) {
+      e.preventDefault();
+      const p = playlists.find(x => x.id === hotkeys[k]);
+      const b = document.querySelector(`.pl[data-id="${CSS.escape(hotkeys[k])}"]`);
+      if (p) toggle(p, b); else toast("Die playlist bestaat niet meer.", { err: true });
+      return;
+    }
     if (e.key === "r" || e.key === "R") { fromSearch = false; loadCurrent(true); return; }
-    if (/^[1-9]$/.test(e.key)) { const b = document.querySelectorAll(".pl")[+e.key - 1]; b && b.click(); }
+    if (!hasCustom() && /^[1-9]$/.test(e.key)) { const b = document.querySelectorAll(".pl")[+e.key - 1]; b && b.click(); }
   });
 
   // Poll now playing while visible
