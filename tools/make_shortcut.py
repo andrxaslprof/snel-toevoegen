@@ -27,10 +27,18 @@ def out(uid, name):
 
 
 def var(name, key=None):
+    """A named variable, or (with key) one value from a dictionary variable.
+
+    Dictionary values are read with an explicit "Get Dictionary Value" action: the inline
+    "variable › key" shorthand silently gave empty values (Spotify answered invalid_client).
+    """
     v = {"Type": "Variable", "VariableName": name}
-    if key:
-        v["Aggrandizements"] = [{"Type": "WFDictionaryValueVariableAggrandizement", "DictionaryKey": key}]
-    return v
+    if not key:
+        return v
+    uid = U()
+    add("getvalueforkey", {"WFInput": att(v), "WFGetDictionaryValueType": "Value",
+                           "WFDictionaryKey": text(key)}, uid)
+    return out(uid, "Dictionary Value")
 
 
 def att(ref):
@@ -157,11 +165,10 @@ notify("Snel toevoegen", "Playlist niet gevonden: ", var("Naam"), ". Maak een ni
 add("exit")
 if_end(g)
 
-auth = fields([kv("Authorization", text("Bearer ", var("Token", "access_token")))])
 
 # 4. Currently playing -------------------------------------------------------
 u = add("downloadurl", {"WFURL": "https://api.spotify.com/v1/me/player/currently-playing", "WFHTTPMethod": "GET",
-                        "ShowHeaders": True, "WFHTTPHeaders": auth}, U())
+                        "ShowHeaders": True, "WFHTTPHeaders": fields([kv("Authorization", text("Bearer ", var("Token", "access_token")))])}, U())
 d = add("detect.dictionary", {"WFInput": att(out(u, "Contents of URL"))}, U())
 setvar("Nu", out(d, "Dictionary"))
 x = add("getvalueforkey", {"WFInput": att(var("Nu")), "WFGetDictionaryValueType": "Value",
