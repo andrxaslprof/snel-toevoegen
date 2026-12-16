@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Snel toevoegen</title>
+<meta name="theme-color" content="#121212">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Snel toevoegen">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  :root {
+    --bg: #121212; --card: #1e1e1e; --card2: #282828; --text: #fff; --muted: #a7a7a7;
+    --green: #1ed760; --green-dark: #169c46; --red: #f15e6c; --radius: 14px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  body { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 20px; margin: 4px 0 16px; }
+  p { color: var(--muted); line-height: 1.5; }
+  a { color: var(--green); }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+  .btn { background: var(--green); color: #000; font-weight: 700; padding: 12px 20px; border-radius: 999px; }
+  .btn.ghost { background: var(--card2); color: var(--text); font-weight: 600; }
+  .btn:disabled { opacity: .5; }
+  input[type=text], input[type=search] { width: 100%; font: inherit; font-size: 16px; color: var(--text);
+    background: var(--card2); border: 1px solid #3a3a3a; border-radius: 10px; padding: 12px 14px; outline: none; }
+  input:focus { border-color: var(--green); }
+  code.copy { display: block; background: var(--card2); padding: 10px 12px; border-radius: 8px; word-break: break-all;
+    font-size: 14px; cursor: pointer; }
+  .hidden { display: none !important; }
+
+  /* Now playing */
+  .now { position: sticky; top: 0; z-index: 5; background: linear-gradient(var(--bg) 85%, transparent);
+    padding: 12px 0 14px; }
+  .track { display: flex; gap: 14px; align-items: center; background: var(--card); border-radius: var(--radius); padding: 12px; }
+  .track img { width: 72px; height: 72px; border-radius: 8px; object-fit: cover; background: var(--card2); flex: none; }
+  .track .meta { min-width: 0; flex: 1; }
+  .track .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .track .title { font-size: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .track .artist { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .track .count { font-size: 13px; color: var(--green); margin-top: 2px; }
+  .iconbtn { background: var(--card2); width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; font-size: 20px; }
+  .toolbar { display: flex; gap: 8px; margin-top: 10px; }
+  .toolbar input { flex: 1; }
+
+  /* Playlists */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 4px; }
+  .pl { position: relative; display: flex; align-items: center; gap: 10px; text-align: left; background: var(--card);
+    border-radius: 12px; padding: 8px; min-height: 64px; border: 2px solid transparent; transition: background .15s, border-color .15s; }
+  .pl img, .pl .ph { width: 48px; height: 48px; border-radius: 6px; object-fit: cover; background: var(--card2); flex: none; }
+  .pl .name { font-weight: 600; font-size: 14px; line-height: 1.25; overflow: hidden; display: -webkit-box;
+    -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+  .pl .key { position: absolute; top: 4px; right: 7px; font-size: 11px; color: var(--muted); }
+  .pl.in { background: #12361f; border-color: var(--green); }
+  .pl.in::after { content: "✓"; position: absolute; bottom: 5px; right: 8px; color: var(--green); font-weight: 900; }
+  .pl.busy { opacity: .55; pointer-events: none; }
+  .pl.unknown .name::after { content: " …"; color: var(--muted); }
+  .pl .pin { position: absolute; top: 2px; left: 4px; font-size: 11px; }
+  .section { color: var(--muted); font-size: 13px; margin: 18px 2px 8px; display: flex; justify-content: space-between; }
+
+  /* Search results */
+  .results { margin-top: 10px; display: grid; gap: 6px; }
+  .res { display: flex; gap: 10px; align-items: center; background: var(--card); border-radius: 10px; padding: 6px; text-align: left; }
+  .res img { width: 44px; height: 44px; border-radius: 4px; }
+  .res .t { font-weight: 600; } .res .a { color: var(--muted); font-size: 13px; }
+
+  /* Toast */
+  .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: #fff; color: #000; padding: 12px 16px; border-radius: 10px; font-weight: 600; display: flex; gap: 14px;
+    align-items: center; box-shadow: 0 6px 24px rgba(0,0,0,.5); max-width: calc(100% - 32px); z-index: 20; }
+  .toast button { background: none; color: var(--green-dark); font-weight: 800; }
+  .toast.err { background: var(--red); color: #fff; }
+  .foot { margin: 28px 0 10px; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .foot button { background: none; color: var(--muted); font-size: 13px; text-decoration: underline; }
+  .help { font-size: 13px; color: var(--muted); text-align: center; }
+  @media (hover: none) { .pl .key { display: none; } .kbd-only { display: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Setup -->
+  <section id="setup" class="hidden">
+    <h1>Snel toevoegen · eenmalige setup</h1>
+    <p>Deze pagina praat rechtstreeks met Spotify. Daarvoor heb je een eigen (gratis) Spotify developer app nodig.</p>
+    <ol>
+      <li><p>Ga naar <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a>, log in en klik <b>Create app</b>.</p></li>
+      <li><p>Vul een naam in (bv. "Snel toevoegen"), en plak bij <b>Redirect URIs</b> exact dit adres (tik om te kopiëren):</p>
+        <code class="copy" id="redirectUri"></code></li>
+      <li><p>Vink <b>Web API</b> aan, aanvaard de voorwaarden en klik <b>Save</b>.</p></li>
+      <li><p>Kopieer de <b>Client ID</b> van je app en plak hem hieronder.</p></li>
+    </ol>
+    <input type="text" id="clientId" placeholder="Client ID" autocomplete="off" spellcheck="false">
+    <p><button class="btn" id="saveClient">Opslaan en inloggen met Spotify</button></p>
+  </section>
+
+  <!-- Login -->
+  <section id="login" class="hidden">
+    <h1>Snel toevoegen</h1>
+    <p>Voeg het nummer dat nu speelt met één tik toe aan je playlists.</p>
+    <p><button class="btn" id="loginBtn">Inloggen met Spotify</button></p>
+    <p class="help"><button class="btn ghost" id="resetClient2">Andere Client ID gebruiken</button></p>
+  </section>
+
+  <!-- Main -->
+  <section id="main" class="hidden">
+    <div class="now">
+      <div class="track" id="track">
+        <img id="cover" alt="">
+        <div class="meta">
+          <div class="label" id="trackLabel">Nu aan het spelen</div>
+          <div class="title" id="title">—</div>
+          <div class="artist" id="artist"></div>
+          <div class="count" id="count"></div>
+        </div>
+        <button class="iconbtn" id="refreshBtn" title="Vernieuwen (R)">⟳</button>
+      </div>
+      <div class="toolbar">
+        <input type="search" id="filter" placeholder="Zoek playlist…  ( / )" autocomplete="off">
+        <button class="iconbtn" id="searchToggle" title="Ander nummer zoeken">🔎</button>
+      </div>
+      <div id="searchBox" class="hidden">
+        <div class="toolbar"><input type="search" id="songSearch" placeholder="Zoek een nummer…" autocomplete="off"></div>
+        <div class="results" id="results"></div>
+      </div>
+    </div>
+
+    <div id="pinnedWrap">
+      <div class="section"><span>Vastgezet</span></div>
+      <div class="grid" id="pinned"></div>
+    </div>
+    <div class="section"><span id="allLabel">Je playlists</span><span id="loadState"></span></div>
+    <div class="grid" id="all"></div>
+
+    <p class="help kbd-only">Sneltoetsen: <b>1–9</b> toevoegen aan de eerste 9 knoppen · <b>/</b> playlist zoeken · <b>R</b> vernieuwen · <b>Esc</b> filter wissen</p>
+    <p class="help">Tik op een playlist om het nummer toe te voegen; groen = zit er al in (tik nogmaals om te verwijderen). Houd een playlist lang ingedrukt (of rechtsklik) om hem vast te zetten.</p>
+    <div class="foot">
+      <button id="reloadAll">Playlists opnieuw laden</button>
+      <button id="logout">Uitloggen</button>
+    </div>
+  </section>
+</div>
+<div id="toast" class="toast hidden"></div>
+
+<script>
+(() => {
+  "use strict";
+  const API = "https://api.spotify.com/v1";
+  const SCOPES = [
+    "user-read-currently-playing", "user-read-playback-state",
+    "playlist-read-private", "playlist-read-collaborative",
+    "playlist-modify-public", "playlist-modify-private"
+  ].join(" ");
+  const REDIRECT = location.origin + location.pathname;
+  const LS = {
+    get: (k, d = null) => { try { const v = localStorage.getItem("sq_" + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+    set: (k, v) => { try { localStorage.setItem("sq_" + k, JSON.stringify(v)); return true; } catch { return false; } },
+    del: (k) => localStorage.removeItem("sq_" + k),
+  };
+  const $ = (id) => document.getElementById(id);
+  const show = (id) => ["setup", "login", "main"].forEach(s => $(s).classList.toggle("hidden", s !== id));
+
+  // ---------- Toast ----------
+  let toastTimer;
+  function toast(msg, { err = false, action = null, ms = 3500 } = {}) {
+    const t = $("toast");
+    t.className = "toast" + (err ? " err" : "");
+    t.textContent = msg;
+    if (action) {
+      const b = document.createElement("button");
+      b.textContent = action.label;
+      b.onclick = () => { t.classList.add("hidden"); action.fn(); };
+      t.appendChild(b);
+    }
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.add("hidden"), ms);
+  }
+
+  // ---------- Auth (PKCE) ----------
+  const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  function randomString(n = 64) {
+    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    const v = crypto.getRandomValues(new Uint8Array(n));
+    return Array.from(v, x => chars[x % chars.length]).join("");
+  }
+  async function login() {
+    const clientId = LS.get("clientId");
+    const verifier = randomString(64);
+    const state = randomString(16);
+    sessionStorage.setItem("sq_verifier", verifier);
+    sessionStorage.setItem("sq_state", state);
+    localStorage.setItem("sq_verifier_bk", verifier); // iOS home-screen apps can lose sessionStorage
+    const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+    const p = new URLSearchParams({
+      client_id: clientId, response_type: "code", redirect_uri: REDIRECT, scope: SCOPES,
+      code_challenge_method: "S256", code_challenge: challenge, state,
+    });
+    location.href = "https://accounts.spotify.com/authorize?" + p;
+  }
+  async function tokenRequest(params) {
+    const r = await fetch("https://accounts.spotify.com/api/token", {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ client_id: LS.get("clientId"), ...params }),
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error_description || j.error || "Token fout");
+    const tok = {
+      access: j.access_token,
+      refresh: j.refresh_token || LS.get("token")?.refresh,
+      exp: Date.now() + (j.expires_in - 60) * 1000,
+    };
+    LS.set("token", tok);
+    return tok;
+  }
+  async function handleCallback() {
+    const q = new URLSearchParams(location.search);
+    if (!q.has("code") && !q.has("error")) return false;
+    history.replaceState(null, "", REDIRECT);
+    if (q.has("error")) { toast("Inloggen geannuleerd: " + q.get("error"), { err: true }); return false; }
+    const verifier = sessionStorage.getItem("sq_verifier") || localStorage.getItem("sq_verifier_bk");
+    const st = sessionStorage.getItem("sq_state");
+    if (st && st !== q.get("state")) { toast("Inloggen mislukt (state).", { err: true }); return false; }
+    await tokenRequest({ grant_type: "authorization_code", code: q.get("code"), redirect_uri: REDIRECT, code_verifier: verifier });
+    localStorage.removeItem("sq_verifier_bk");
+    return true;
+  }
+  let refreshing = null;
+  async function accessToken() {
+    const t = LS.get("token");
+    if (!t) throw new Error("NOAUTH");
+    if (Date.now() < t.exp) return t.access;
+    if (!t.refresh) throw new Error("NOAUTH");
+    refreshing ||= tokenRequest({ grant_type: "refresh_token", refresh_token: t.refresh }).finally(() => refreshing = null);
+    try { return (await refreshing).access; } catch { LS.del("token"); throw new Error("NOAUTH"); }
+  }
+
+  // ---------- API ----------
+  async function api(path, { method = "GET", body } = {}, retry = 0) {
+    const tok = await accessToken();
+    const r = await fetch(path.startsWith("http") ? path : API + path, {
+      method, headers: { Authorization: "Bearer " + tok, ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (r.status === 204) return null;
+    if (r.status === 401 && retry < 1) {
+      const t = LS.get("token"); if (t) { t.exp = 0; LS.set("token", t); }
+      return api(path, { method, body }, retry + 1);
+    }
+    if (r.status === 429 && retry < 4) {
+      const wait = (parseInt(r.headers.get("Retry-After") || "2", 10) + 1) * 1000;
+      await new Promise(res => setTimeout(res, wait));
+      return api(path, { method, body }, retry + 1);
+    }
+    const text = await r.text();
+    let j = null; try { j = text ? JSON.parse(text) : null; } catch {}
+    if (!r.ok) {
+      const e = new Error((j && j.error && (j.error.message || j.error)) || ("HTTP " + r.status));
+      e.status = r.status; throw e;
+    }
+    return j;
+  }
+
+  // ---------- State ----------
+  let me = null;
+  let playlists = [];                 // editable playlists
+  const members = new Map();          // playlistId -> Set(uri)
+  let current = null;                 // {uri, name, artists, image}
+  let fromSearch = false;
+  let pinned = new Set(LS.get("pinned", []));
+  let usage = LS.get("usage", {});
+  let loadingPlaylists = false;
+
+  const itemOf = (x) => x && (x.item || x.track); // Feb 2026: track -> item
+  const totalOf = (p) => (p.items && p.items.total) ?? (p.tracks && p.tracks.total) ?? 0;
+
+  async function loadPlaylists(force = false) {
+    loadingPlaylists = true;
+    $("loadState").textContent = "laden…";
+    let url = "/me/playlists?limit=50";
+    const all = [];
+    while (url) {
+      const j = await api(url);
+      all.push(...(j.items || []));
+      url = j.next;
+    }
+    playlists = all.filter(p => p && (p.owner?.id === me.id || p.collaborative));
+    render();
+    // Load contents (cached by snapshot_id)
+    const cache = force ? {} : LS.get("cache_" + me.id, {});
+    const newCache = {};
+    let done = 0;
+    const queue = [...playlists];
+    // load pinned & most used first
+    queue.sort((a, b) => score(b) - score(a));
+    const worker = async () => {
+      while (queue.length) {
+        const p = queue.shift();
+        try {
+          const c = cache[p.id];
+          if (c && c.s === p.snapshot_id) {
+            members.set(p.id, new Set(c.u));
+          } else {
+            const uris = [];
+            let u = `/playlists/${p.id}/items?limit=50&additional_types=track,episode`;
+            while (u) {
+              const j = await api(u);
+              for (const x of j.items || []) { const it = itemOf(x); if (it && it.uri) uris.push(it.uri); }
+              u = j.next;
+            }
+            members.set(p.id, new Set(uris));
+          }
+          newCache[p.id] = { s: p.snapshot_id, u: [...members.get(p.id)] };
+        } catch (e) { console.warn("playlist", p.name, e); }
+        done++;
+        $("loadState").textContent = done < playlists.length ? `inhoud laden ${done}/${playlists.length}` : "";
+        renderStates();
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    LS.set("cache_" + me.id, newCache);
+    loadingPlaylists = false;
+    $("loadState").textContent = "";
+    renderStates();
+  }
+  function saveCache(p) {
+    const c = LS.get("cache_" + me.id, {});
+    c[p.id] = { s: p.snapshot_id, u: [...(members.get(p.id) || [])] };
+    LS.set("cache_" + me.id, c);
+  }
+
+  const score = (p) => (pinned.has(p.id) ? 1e9 : 0) + (usage[p.id] || 0);
+
+  // ---------- Now playing ----------
+  async function loadCurrent(manual = false) {
+    if (fromSearch && !manual) return;
+    try {
+      const j = await api("/me/player/currently-playing?additional_types=track,episode");
+      const it = j && (j.item || null);
+      fromSearch = false;
+      setCurrent(it ? {
+        uri: it.uri, name: it.name,
+        artists: (it.artists || []).map(a => a.name).join(", ") || it.show?.name || "",
+        image: (it.album?.images || it.images || [])[1]?.url || (it.album?.images || it.images || [])[0]?.url || "",
+      } : null, "Nu aan het spelen");
+    } catch (e) {
+      if (e.message === "NOAUTH") return logoutUI();
+      if (manual) toast("Kon huidig nummer niet ophalen: " + e.message, { err: true });
+    }
+  }
+  function setCurrent(t, label) {
+    const changed = (t && t.uri) !== (current && current.uri);
+    current = t;
+    $("trackLabel").textContent = t ? label : "Er speelt niets";
+    $("title").textContent = t ? t.name : "Start iets in Spotify";
+    $("artist").textContent = t ? t.artists : "of zoek een nummer met 🔎";
+    if (t && t.image) { $("cover").src = t.image; $("cover").style.visibility = "visible"; }
+    else $("cover").style.visibility = "hidden";
+    if (changed) renderStates();
+  }
+
+  // ---------- Render ----------
+  function btnFor(p) {
+    const b = document.createElement("button");
+    b.className = "pl";
+    b.dataset.id = p.id;
+    const img = p.images && p.images.length ? p.images[p.images.length - 1].url : "";
+    b.innerHTML = (img ? `<img loading="lazy" alt="">` : `<div class="ph"></div>`) + `<div class="name"></div><span class="key"></span>` +
+      (pinned.has(p.id) ? `<span class="pin">📌</span>` : "");
+    if (img) b.querySelector("img").src = img;
+    b.querySelector(".name").textContent = p.name;
+    b.addEventListener("click", () => { if (!b._long) toggle(p, b); b._long = false; });
+    b.addEventListener("contextmenu", (e) => { e.preventDefault(); togglePin(p); });
+    let timer;
+    b.addEventListener("touchstart", () => { b._long = false; timer = setTimeout(() => { b._long = true; togglePin(p); navigator.vibrate?.(30); }, 550); }, { passive: true });
+    ["touchend", "touchmove", "touchcancel"].forEach(ev => b.addEventListener(ev, () => clearTimeout(timer), { passive: true }));
+    return b;
+  }
+  function visibleOrder() {
+    const f = $("filter").value.trim().toLowerCase();
+    const list = playlists.filter(p => !f || p.name.toLowerCase().includes(f));
+    const pins = list.filter(p => pinned.has(p.id)).sort((a, b) => a.name.localeCompare(b.name));
+    const rest = list.filter(p => !pinned.has(p.id)).sort((a, b) => (usage[b.id] || 0) - (usage[a.id] || 0) || a.name.localeCompare(b.name));
+    return { pins, rest };
+  }
+  function render() {
+    const { pins, rest } = visibleOrder();
+    $("pinnedWrap").classList.toggle("hidden", pins.length === 0);
+    $("pinned").replaceChildren(...pins.map(btnFor));
+    $("all").replaceChildren(...rest.map(btnFor));
+    $("allLabel").textContent = pins.length ? "Overige playlists" : "Je playlists";
+    renderStates();
+  }
+  function renderStates() {
+    const buttons = [...document.querySelectorAll(".pl")];
+    let inCount = 0;
+    buttons.forEach((b, i) => {
+      const set = members.get(b.dataset.id);
+      const isIn = !!(current && set && set.has(current.uri));
+      b.classList.toggle("in", isIn);
+      b.classList.toggle("unknown", !!current && !set);
+      b.querySelector(".key").textContent = i < 9 ? String(i + 1) : "";
+    });
+    if (current) for (const s of members.values()) if (s.has(current.uri)) inCount++;
+    $("count").textContent = current ? (inCount ? `Zit in ${inCount} playlist${inCount > 1 ? "s" : ""}` : "Zit nog in geen enkele playlist") : "";
+  }
+
+  // ---------- Actions ----------
+  async function toggle(p, b) {
+    if (!current) { toast("Er speelt niets. Start een nummer of zoek er een.", { err: true }); return; }
+    const t = current;
+    const set = members.get(p.id) || new Set();
+    const isIn = set.has(t.uri);
+    b && b.classList.add("busy");
+    try {
+      if (!isIn) {
+        const j = await api(`/playlists/${p.id}/items`, { method: "POST", body: { uris: [t.uri] } });
+        set.add(t.uri); members.set(p.id, set);
+        if (j && j.snapshot_id) p.snapshot_id = j.snapshot_id;
+        usage[p.id] = (usage[p.id] || 0) + 1; LS.set("usage", usage);
+        toast(`✓ Toegevoegd aan ${p.name}`, { action: { label: "Ongedaan maken", fn: () => remove(p, t) } });
+      } else {
+        await remove(p, t, true);
+      }
+      saveCache(p);
+    } catch (e) {
+      if (e.message === "NOAUTH") return logoutUI();
+      toast(`Mislukt: ${e.message}`, { err: true });
+    } finally {
+      b && b.classList.remove("busy");
+      renderStates();
+    }
+  }
+  async function remove(p, t, withUndo = false) {
+    try {
+      const j = await api(`/playlists/${p.id}/items`, { method: "DELETE", body: { items: [{ uri: t.uri }] } });
+      members.get(p.id)?.delete(t.uri);
+      if (j && j.snapshot_id) p.snapshot_id = j.snapshot_id;
+      saveCache(p);
+      renderStates();
+      toast(`Verwijderd uit ${p.name}`, withUndo ? { action: { label: "Ongedaan maken", fn: () => readd(p, t) } } : {});
+    } catch (e) { toast(`Verwijderen mislukt: ${e.message}`, { err: true }); }
+  }
+  async function readd(p, t) {
+    try {
+      const j = await api(`/playlists/${p.id}/items`, { method: "POST", body: { uris: [t.uri] } });
+      (members.get(p.id) || members.set(p.id, new Set()).get(p.id)).add(t.uri);
+      if (j && j.snapshot_id) p.snapshot_id = j.snapshot_id;
+      saveCache(p); renderStates();
+      toast(`✓ Terug in ${p.name}`);
+    } catch (e) { toast(`Mislukt: ${e.message}`, { err: true }); }
+  }
+  function togglePin(p) {
+    pinned.has(p.id) ? pinned.delete(p.id) : pinned.add(p.id);
+    LS.set("pinned", [...pinned]);
+    toast(pinned.has(p.id) ? `📌 ${p.name} vastgezet` : `${p.name} losgemaakt`, { ms: 1500 });
+    render();
+  }
+
+  // ---------- Search ----------
+  let searchTimer;
+  async function doSearch(q) {
+    if (!q.trim()) { $("results").replaceChildren(); return; }
+    try {
+      const j = await api(`/search?type=track&limit=10&q=${encodeURIComponent(q)}`);
+      const rows = (j.tracks?.items || []).map(it => {
+        const r = document.createElement("button");
+        r.className = "res";
+        const img = it.album?.images?.slice(-1)[0]?.url || "";
+        r.innerHTML = `<img alt=""><div><div class="t"></div><div class="a"></div></div>`;
+        r.querySelector("img").src = img;
+        r.querySelector(".t").textContent = it.name;
+        r.querySelector(".a").textContent = it.artists.map(a => a.name).join(", ");
+        r.onclick = () => {
+          fromSearch = true;
+          setCurrent({ uri: it.uri, name: it.name, artists: it.artists.map(a => a.name).join(", "),
+            image: it.album?.images?.[1]?.url || img }, "Gekozen via zoeken");
+          $("searchBox").classList.add("hidden");
+          $("results").replaceChildren(); $("songSearch").value = "";
+        };
+        return r;
+      });
+      $("results").replaceChildren(...rows);
+    } catch (e) { toast("Zoeken mislukt: " + e.message, { err: true }); }
+  }
+
+  // ---------- Wiring ----------
+  function logoutUI() { LS.del("token"); show("login"); }
+  $("redirectUri").textContent = REDIRECT;
+  $("redirectUri").onclick = () => { navigator.clipboard?.writeText(REDIRECT); toast("Gekopieerd"); };
+  $("saveClient").onclick = () => {
+    const id = $("clientId").value.trim();
+    if (!/^[0-9a-f]{32}$/i.test(id)) { toast("Dat lijkt geen geldige Client ID (32 tekens).", { err: true }); return; }
+    LS.set("clientId", id); login();
+  };
+  $("loginBtn").onclick = login;
+  $("resetClient2").onclick = () => { LS.del("clientId"); show("setup"); };
+  $("logout").onclick = () => { LS.del("token"); show("login"); };
+  $("reloadAll").onclick = () => { members.clear(); loadPlaylists(true).catch(e => toast(e.message, { err: true })); };
+  $("refreshBtn").onclick = () => { fromSearch = false; loadCurrent(true); };
+  $("filter").addEventListener("input", render);
+  $("searchToggle").onclick = () => {
+    const box = $("searchBox"); box.classList.toggle("hidden");
+    if (!box.classList.contains("hidden")) $("songSearch").focus();
+  };
+  $("songSearch").addEventListener("input", (e) => { clearTimeout(searchTimer); searchTimer = setTimeout(() => doSearch(e.target.value), 300); });
+
+  document.addEventListener("keydown", (e) => {
+    if ($("main").classList.contains("hidden") || e.metaKey || e.ctrlKey || e.altKey) return;
+    const typing = ["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName);
+    if (e.key === "Escape") { $("filter").value = ""; document.activeElement.blur(); render(); return; }
+    if (typing) { if (e.key === "Enter" && document.activeElement.id === "filter") { const b = document.querySelector(".pl"); b && b.click(); } return; }
+    if (e.key === "/") { e.preventDefault(); $("filter").focus(); return; }
+    if (e.key === "r" || e.key === "R") { fromSearch = false; loadCurrent(true); return; }
+    if (/^[1-9]$/.test(e.key)) { const b = document.querySelectorAll(".pl")[+e.key - 1]; b && b.click(); }
+  });
+
+  // Poll now playing while visible
+  setInterval(() => { if (!document.hidden && me) loadCurrent(); }, 5000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && me) loadCurrent(); });
+
+  // ---------- Boot ----------
+  (async () => {
+    if (!LS.get("clientId")) { show("setup"); return; }
+    try { await handleCallback(); } catch (e) { toast("Inloggen mislukt: " + e.message, { err: true }); }
+    if (!LS.get("token")) { show("login"); return; }
+    try {
+      me = await api("/me");
+      show("main");
+      await loadCurrent(true);
+      await loadPlaylists();
+    } catch (e) {
+      if (e.message === "NOAUTH") return logoutUI();
+      show("main");
+      toast("Fout: " + e.message + (e.status === 403 ? " (staat je account in de app bij User Management?)" : ""), { err: true, ms: 8000 });
+    }
+  })();
+})();
+</script>
+</body>
+</html>
