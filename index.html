@@ -154,6 +154,7 @@
     <div class="foot">
       <button id="assignBtn" class="kbd-only">Sneltoetsen instellen</button>
       <button id="reloadAll">Playlists opnieuw laden</button>
+      <button id="exportBtn">Sleutel voor Apple Opdrachten</button>
       <button id="logout">Uitloggen</button>
     </div>
   </section>
@@ -215,13 +216,14 @@
     });
     location.href = "https://accounts.spotify.com/authorize?" + p;
   }
-  async function tokenRequest(params) {
+  async function tokenRequest(params, store = true) {
     const r = await fetch("https://accounts.spotify.com/api/token", {
       method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ client_id: LS.get("clientId"), ...params }),
     });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error_description || j.error || "Token fout");
+    if (!store) return j;
     const tok = {
       access: j.access_token,
       refresh: j.refresh_token || LS.get("token")?.refresh,
@@ -238,9 +240,29 @@
     const verifier = sessionStorage.getItem("sq_verifier") || localStorage.getItem("sq_verifier_bk");
     const st = sessionStorage.getItem("sq_state");
     if (st && st !== q.get("state")) { toast("Inloggen mislukt (state).", { err: true }); return false; }
-    await tokenRequest({ grant_type: "authorization_code", code: q.get("code"), redirect_uri: REDIRECT, code_verifier: verifier });
+    const forExport = localStorage.getItem("sq_export") === "1";
+    localStorage.removeItem("sq_export");
+    const j = await tokenRequest({ grant_type: "authorization_code", code: q.get("code"), redirect_uri: REDIRECT, code_verifier: verifier }, !forExport);
+    if (forExport) exportTok = j;
     localStorage.removeItem("sq_verifier_bk");
     return true;
+  }
+  let exportTok = null;   // separate login, only for Apple Shortcuts
+  function downloadShortcutKey() {
+    const list = [...playlists].sort((a, b) => a.name.localeCompare(b.name));
+    const names = [], map = {};
+    for (const p of list) {
+      let n = p.name, i = 2;
+      while (map[n]) n = `${p.name} (${i++})`;
+      names.push(n); map[n] = p.id;
+    }
+    const data = { client_id: LS.get("clientId"), refresh_token: exportTok.refresh_token, names, playlists: map };
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" }));
+    a.download = "snel-toevoegen.json";
+    document.body.appendChild(a); a.click(); a.remove();
+    exportTok = null;
+    toast("snel-toevoegen.json gedownload. Zet het in iCloud Drive › Shortcuts.", { ms: 9000 });
   }
   let refreshing = null;
   async function accessToken() {
@@ -317,6 +339,7 @@
     }
     playlists = all.filter(p => p && (p.owner?.id === me.id || p.collaborative));
     render();
+    if (exportTok) downloadShortcutKey();
     // Load contents (cached by snapshot_id)
     const cache = force ? {} : LS.get("cache_" + me.id, {});
     const newCache = {};
@@ -579,6 +602,7 @@
   };
   $("loginBtn").onclick = login;
   $("resetClient2").onclick = () => { LS.del("clientId"); show("setup"); };
+  $("exportBtn").onclick = () => { localStorage.setItem("sq_export", "1"); login(); };
   $("logout").onclick = () => { LS.del("token"); show("login"); };
   $("reloadAll").onclick = () => { members.clear(); loadPlaylists(true).catch(e => toast(e.message, { err: true })); };
   $("refreshBtn").onclick = () => { fromSearch = false; loadCurrent(true); };
