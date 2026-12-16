@@ -92,9 +92,20 @@ def notify(title, *body):
 
 
 # 1. Config file -------------------------------------------------------------
-u = add("documentpicker.open", {"WFGetFilePath": text("snel-toevoegen.json"), "WFFileErrorIfNotFound": True,
+# The real Shortcuts folder is the app's own iCloud folder; a hand-made "Shortcuts" folder is a different one.
+# So if the file isn't there yet, let the user pick it once and copy it into the right place.
+u = add("documentpicker.open", {"WFGetFilePath": text("snel-toevoegen.json"), "WFFileErrorIfNotFound": False,
                                  "WFShowFilePicker": False}, U())
-d = add("detect.dictionary", {"WFInput": att(out(u, "File"))}, U())
+setvar("Bestand", out(u, "File"))
+g = U()
+if_start(g, var("Bestand"), condition=101)
+notify("Snel toevoegen", "Eenmalig: kies het bestand snel-toevoegen.json")
+k = add("documentpicker.open", {"WFShowFilePicker": True, "SelectMultiple": False}, U())
+add("documentpicker.save", {"WFInput": att(out(k, "File")), "WFAskWhereToSave": False,
+                            "WFFileDestinationPath": text("snel-toevoegen.json"), "WFSaveFileOverwrite": True})
+setvar("Bestand", out(k, "File"))
+if_end(g)
+d = add("detect.dictionary", {"WFInput": att(var("Bestand"))}, U())
 setvar("Config", out(d, "Dictionary"))
 
 # 2. Refresh token -----------------------------------------------------------
