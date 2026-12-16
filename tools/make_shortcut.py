@@ -109,22 +109,24 @@ d = add("detect.dictionary", {"WFInput": att(var("Bestand"))}, U())
 setvar("Config", out(d, "Dictionary"))
 
 # 2. Refresh token -----------------------------------------------------------
+# Spotify only accepts application/x-www-form-urlencoded here; Shortcuts' "Form" body can be multipart,
+# so send the encoded body ourselves.
+fb = add("gettext", {"WFTextActionText": text("grant_type=refresh_token&refresh_token=", var("Config", "refresh_token"),
+                                              "&client_id=", var("Config", "client_id"))}, U())
 u = add("downloadurl", {
     "WFURL": "https://accounts.spotify.com/api/token",
     "WFHTTPMethod": "POST",
-    "WFHTTPBodyType": "Form",
-    "WFFormValues": fields([
-        kv("grant_type", "refresh_token"),
-        kv("refresh_token", text(var("Config", "refresh_token"))),
-        kv("client_id", text(var("Config", "client_id"))),
-    ]),
+    "ShowHeaders": True,
+    "WFHTTPHeaders": fields([kv("Content-Type", "application/x-www-form-urlencoded")]),
+    "WFHTTPBodyType": "File",
+    "WFRequestVariable": att(out(fb, "Text")),
 }, U())
 d = add("detect.dictionary", {"WFInput": att(out(u, "Contents of URL"))}, U())
 setvar("Token", out(d, "Dictionary"))
 
 g = U()
 if_start(g, var("Token", "access_token"), condition=101)  # 101 = "does not have any value"
-notify("Snel toevoegen", "Spotify-sleutel werkt niet meer. Maak een nieuwe op de pagina (Sleutel voor Apple Opdrachten).")
+notify("Spotify-sleutel geweigerd", "Antwoord van Spotify: ", var("Token"))
 add("exit")
 if_end(g)
 
